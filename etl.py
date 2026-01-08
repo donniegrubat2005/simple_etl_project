@@ -1,38 +1,35 @@
-import pyodbc
 import os
 from dotenv import load_dotenv
 import pandas as pd
+import pyodbc
 from sqlalchemy import create_engine
 
+# Load environment variables
 load_dotenv()
 
-# 1. Extract from SQL Server
-conn = pyodbc.connect(
-    f"DRIVER={{{os.getenv('SQL_SERVER_DRIVER')}}};"
-    f"SERVER={os.getenv('SQL_SERVER_HOST')};"
-    f"DATABASE={os.getenv('SQL_SERVER_DB')};"
-    f"UID={os.getenv('SQL_SERVER_USER')};"
-    f"PWD={os.getenv('SQL_SERVER_PASSWORD')};"
-    f"TrustServerCertificate={os.getenv('SQL_SERVER_TRUST_CERT')};"
-)
+sqlserver_conn = pyodbc.connect(os.getenv("SQLSERVER_CONN_STR"))
 
-query = "SELECT BusinessEntityID, EmailAddressID, EmailAddress, rowguid, ModifiedDate FROM Person.EmailAddress;"
-df = pd.read_sql(query, conn)
+query = "SELECT TOP 10 * FROM Person.Person"  # Example table
+df = pd.read_sql(query, sqlserver_conn)
+sqlserver_conn.close()
 
-# 2. Transform
+print("Data extracted from SQL Server:")
+print(df.head())
 
-# df['FullName'] = df['FirstName'] + ' ' + df['LastName']
-df = df[['BusinessEntityID', 'EmailAddressID',
-         'EmailAddress', 'rowguid', 'ModifiedDate']]
+# --- Transform ---
+# Example: create full name column
+df['FullName'] = df['FirstName'] + ' ' + df['LastName']
 
-# 3. Load into PostgreSQL
-
-POSTGRES_DATABASE_URL = (
+# --- Load: PostgreSQL ---
+postgres_conn_str = (
     f"postgresql+psycopg2://{os.getenv('POSTGRES_USER')}:"
-    f"{os.getenv('POSTGRES_PASSWORD')}@{os.getenv('POSTGRES_HOST')}:"
-    f"{os.getenv('postgres_PORT')}/{os.getenv('POSTGRES_DB')}"
+    f"{os.getenv('POSTGRES_PASSWORD')}@"
+    f"{os.getenv('POSTGRES_HOST')}:{os.getenv('POSTGRES_PORT')}/"
+    f"{os.getenv('POSTGRES_DB')}"
 )
-engine = create_engine(POSTGRES_DATABASE_URL)
-df.to_sql("Person.EmailAddress", engine, if_exists="replace", index=False)
 
-print("ETL completed successfully!")
+engine = create_engine(postgres_conn_str)
+
+# Load into PostgreSQL table (create if not exists)
+df.to_sql('Person', engine, if_exists='replace', index=False)
+print("Data loaded into PostgreSQL successfully!")
